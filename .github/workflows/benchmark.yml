@@ -208,7 +208,10 @@ jobs:
           echo "Latest Kiri version: $KIRI_VERSION"
           echo "KIRI_VERSION=$KIRI_VERSION" >> $GITHUB_ENV
           curl -fsSL "https://download.runkiri.com/kiri_${KIRI_VERSION}_amd64.deb" -o /tmp/kiri.deb
-          sudo dpkg -i /tmp/kiri.deb || sudo apt-get install -f -y
+          if ! sudo dpkg -i /tmp/kiri.deb; then
+            sudo apt-get update
+            sudo apt-get install -f -y
+          fi
 
       - name: Stop Docker & Start Kiri Daemon
         run: |
@@ -246,13 +249,11 @@ jobs:
           sudo chmod 666 /run/kiri/docker.sock /var/run/docker.sock /run/docker.sock || true
           sudo usermod -aG kiri runner || true
 
-      - name: Install Lando Kiri Plugins
+      - name: Install Lando Kiri Plugin
         run: |
           mkdir -p ~/.lando/plugins
           # Link current repo as lando-engine-kiri
           ln -s "$GITHUB_WORKSPACE" ~/.lando/plugins/lando-engine-kiri
-          # Clone companion docker-modem patch plugin directly into ~/.lando/plugins
-          git clone https://github.com/Xilonz/lando-patch-docker-modem.git ~/.lando/plugins/lando-patch-docker-modem
           lando --clear
           lando kiri-doctor
 
