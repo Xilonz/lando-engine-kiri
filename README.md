@@ -119,6 +119,8 @@ Example output:
 > Automated benchmark executed on GitHub Actions runner (`ubuntu-latest`, 2 vCPU, 7GB RAM).  
 > Stack: Lightweight Alpine L337 container (`php:8.2-cli-alpine`, ~28 MB, built-in server).  
 > All benchmarks run a minimum of 10 iterations to eliminate noise and scheduler variance.
+>
+> The values below are from the previous separate-runner benchmark. The next workflow run will replace them with same-runner Lando measurements reported as median / p95.
 
 | Metric | Docker Engine | Kiri Engine | Difference |
 | :--- | :--- | :--- | :--- |
