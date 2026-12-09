@@ -249,13 +249,11 @@ jobs:
           sudo chmod 666 /run/kiri/docker.sock /var/run/docker.sock /run/docker.sock || true
           sudo usermod -aG kiri runner || true
 
-      - name: Install Lando Kiri Plugins
+      - name: Install Lando Kiri Plugin
         run: |
           mkdir -p ~/.lando/plugins
           # Link current repo as lando-engine-kiri
           ln -s "$GITHUB_WORKSPACE" ~/.lando/plugins/lando-engine-kiri
-          # Clone companion docker-modem patch plugin directly into ~/.lando/plugins
-          git clone https://github.com/Xilonz/lando-patch-docker-modem.git ~/.lando/plugins/lando-patch-docker-modem
           lando --clear
           lando kiri-doctor
 
