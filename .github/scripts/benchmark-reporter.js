@@ -15,72 +15,72 @@ if (!fs.existsSync(dockerPath) || !fs.existsSync(kiriPath)) {
 
 const docker = JSON.parse(fs.readFileSync(dockerPath, 'utf8'));
 const kiri = JSON.parse(fs.readFileSync(kiriPath, 'utf8'));
+const samples = docker.samples;
 
-function calcComparison(dockerVal, kiriVal, lowerIsBetter = true) {
-  if (dockerVal === undefined || kiriVal === undefined) return null;
-  const isFaster = lowerIsBetter ? dockerVal >= kiriVal : kiriVal >= dockerVal;
-  const pct = Math.abs(((dockerVal - kiriVal) / dockerVal) * 100).toFixed(1);
-  const color = isFaster ? 'brightgreen' : 'orange';
-  const text = isFaster ? `**${pct}% faster** ⚡` : `**${pct}% slower**`;
-  return { isFaster, pct, color, text };
+if (!Number.isInteger(samples) || samples < 1 || samples !== kiri.samples) {
+  throw new Error('Docker and Kiri results must have the same positive sample count');
+}
+
+const metrics = [
+  { key: 'cold_start_ms', label: 'Cold app start (`lando start`)', badge: 'Cold Start' },
+  { key: 'warm_restart_ms', label: 'Warm app restart (`lando restart`)', badge: 'Warm Restart' },
+  {
+    key: 'cli_exec_ms',
+    label: `CLI exec (\`lando php\`, batches of ${docker.cli_batch_size})`,
+    divisor: docker.cli_batch_size,
+    badge: 'CLI Exec',
+  },
+  { key: 'io_read_ms', label: 'Bind-mount I/O (1,000 PHP files, 10 passes)' },
+  { key: 'http_ms', label: 'HTTP (250 sequential GET requests)' },
+  { key: 'destroy_ms', label: 'App teardown (`lando destroy`)' },
+];
+
+function getSummary(result, key) {
+  const summary = result[key];
+  if (!summary || !Number.isFinite(summary.median) || !Number.isFinite(summary.p95)) {
+    throw new Error(`Missing or invalid ${key} summary`);
+  }
+  return summary;
+}
+
+function formatMs(value) {
+  return `${Number(value.toFixed(1)).toLocaleString('en-US')} ms`;
+}
+
+function compare(dockerValue, kiriValue) {
+  const faster = kiriValue <= dockerValue;
+  const pct = Math.abs(((dockerValue - kiriValue) / dockerValue) * 100).toFixed(1);
+  return {
+    faster,
+    pct,
+    color: faster ? 'brightgreen' : 'orange',
+    text: faster ? `**${pct}% faster** ⚡` : `**${pct}% slower**`,
+  };
 }
 
 const dateStr = new Date().toISOString().split('T')[0];
 const kiriVer = kiri.kiri_version ? `v${kiri.kiri_version}` : 'latest';
-
 const tableRows = [];
 const badges = [];
 
-// 1. Cold start (10x avg)
-if (docker.cold_boot_ms && kiri.cold_boot_ms) {
-  const comp = calcComparison(docker.cold_boot_ms, kiri.cold_boot_ms);
-  const runs = kiri.boot_runs || 10;
-  tableRows.push(`| **Cold Start (${runs}x avg \`lando start\` from scratch)** | ${(docker.cold_boot_ms / 1000).toFixed(1)}s | ${(kiri.cold_boot_ms / 1000).toFixed(1)}s | ${comp.text} |`);
-  badges.push(`[![Cold Start](https://img.shields.io/badge/Cold%20Start-${comp.pct}%25%20${comp.isFaster ? 'faster' : 'slower'}-${comp.color}?style=flat-square)](#performance-benchmarks)`);
-}
+for (const metric of metrics) {
+  const dockerSummary = getSummary(docker, metric.key);
+  const kiriSummary = getSummary(kiri, metric.key);
+  const divisor = metric.divisor || 1;
+  const comp = compare(dockerSummary.median, kiriSummary.median);
+  const dockerMedian = dockerSummary.median / divisor;
+  const kiriMedian = kiriSummary.median / divisor;
+  const dockerP95 = dockerSummary.p95 / divisor;
+  const kiriP95 = kiriSummary.p95 / divisor;
 
-// 2. Warm restart (10x avg)
-if (docker.warm_restart_ms && kiri.warm_restart_ms) {
-  const comp = calcComparison(docker.warm_restart_ms, kiri.warm_restart_ms);
-  const runs = kiri.warm_runs || 10;
-  const dockerAvg = (docker.warm_restart_ms / 1000).toFixed(1);
-  const kiriAvg = (kiri.warm_restart_ms / 1000).toFixed(1);
-  tableRows.push(`| **Warm Restart (${runs}x avg \`lando restart\`)** | ${dockerAvg}s | ${kiriAvg}s | ${comp.text} |`);
-  badges.push(`[![Warm Restart](https://img.shields.io/badge/Warm%20Restart-${comp.pct}%25%20${comp.isFaster ? 'faster' : 'slower'}-${comp.color}?style=flat-square)](#performance-benchmarks)`);
-}
-
-// 3. CLI exec (100x)
-if (docker.cli_exec_ms && kiri.cli_exec_ms) {
-  const comp = calcComparison(docker.cli_exec_ms, kiri.cli_exec_ms);
-  const runs = kiri.cli_runs || 100;
-  const dockerAvg = Math.round(docker.cli_exec_ms / runs);
-  const kiriAvg = Math.round(kiri.cli_exec_ms / runs);
-  tableRows.push(`| **CLI Exec Overhead (${runs}x \`lando php\`)** | ${(docker.cli_exec_ms / 1000).toFixed(1)}s (${dockerAvg}ms/call) | ${(kiri.cli_exec_ms / 1000).toFixed(1)}s (${kiriAvg}ms/call) | ${comp.text} |`);
-  badges.push(`[![CLI Overhead](https://img.shields.io/badge/CLI%20Exec-${comp.pct}%25%20${comp.isFaster ? 'faster' : 'slower'}-${comp.color}?style=flat-square)](#performance-benchmarks)`);
-}
-
-// 4. Bind mount I/O (10 passes avg)
-if (docker.io_read_ms && kiri.io_read_ms) {
-  const comp = calcComparison(docker.io_read_ms, kiri.io_read_ms);
-  const files = kiri.io_files || 1000;
-  const passes = kiri.io_passes || 10;
-  tableRows.push(`| **Bind Mount I/O (${passes}x avg reading ${files} files)** | ${docker.io_read_ms}ms | ${kiri.io_read_ms}ms | ${comp.text} |`);
-}
-
-// 5. HTTP Latency (250 requests)
-if (docker.http_ms && kiri.http_ms) {
-  const comp = calcComparison(docker.http_ms, kiri.http_ms);
-  const reqs = kiri.http_requests || 250;
-  const dockerAvgReq = (docker.http_ms / reqs).toFixed(1);
-  const kiriAvgReq = (kiri.http_ms / reqs).toFixed(1);
-  tableRows.push(`| **HTTP Latency (${reqs} GET requests)** | ${(docker.http_ms / 1000).toFixed(2)}s (${dockerAvgReq}ms/req) | ${(kiri.http_ms / 1000).toFixed(2)}s (${kiriAvgReq}ms/req) | ${comp.text} |`);
-}
-
-// 6. Teardown (10x avg)
-if (docker.destroy_ms && kiri.destroy_ms) {
-  const comp = calcComparison(docker.destroy_ms, kiri.destroy_ms);
-  const runs = kiri.destroy_runs || 10;
-  tableRows.push(`| **Teardown (${runs}x avg \`lando destroy\`)** | ${(docker.destroy_ms / 1000).toFixed(1)}s | ${(kiri.destroy_ms / 1000).toFixed(1)}s | ${comp.text} |`);
+  tableRows.push(
+    `| **${metric.label}** | ${formatMs(dockerMedian)} / ${formatMs(dockerP95)} | ${formatMs(kiriMedian)} / ${formatMs(kiriP95)} | ${comp.text} |`
+  );
+  if (metric.badge) {
+    badges.push(
+      `[![${metric.badge}](https://img.shields.io/badge/${encodeURIComponent(metric.badge)}-${comp.pct}%25%20${comp.faster ? 'faster' : 'slower'}-${comp.color}?style=flat-square)](#performance-benchmarks)`
+    );
+  }
 }
 
 const badgesMarkdown = `<!-- BENCHMARK_BADGES:START -->
@@ -90,29 +90,24 @@ ${badges.join('\n')}
 const tableMarkdown = `<!-- BENCHMARK_TABLE:START -->
 ## Performance Benchmarks
 
-> Automated benchmark executed on GitHub Actions runner (\`ubuntu-latest\`, 2 vCPU, 7GB RAM).  
-> Stack: Lightweight Alpine L337 container (\`php:8.2-cli-alpine\`, ~28 MB, built-in server).  
-> All benchmarks run a minimum of 10 iterations to eliminate noise and scheduler variance.
+> Both engines are benchmarked sequentially on the same GitHub Actions runner with the same Lando app. The PHP image is pulled before timing. Engine order alternates between workflow runs.
+> Each workload has ${samples} samples. Values are median / nearest-rank p95; with ${samples} samples, p95 is the maximum sample.
 
-| Metric | Docker Engine | Kiri Engine | Difference |
-| :--- | :--- | :--- | :--- |
+| Metric | Docker Engine (median / p95) | Kiri Engine (median / p95) | Difference (by median) |
+| :--- | ---: | ---: | :--- |
 ${tableRows.join('\n')}
 
 *Last benchmark run: ${dateStr} (Kiri ${kiriVer})*
 
 > [!NOTE]
-> **Linux CI vs. Desktop Environments (macOS & Windows):**  
-> These automated benchmarks run on GitHub Actions (\`ubuntu-latest\`) where Docker Engine runs natively directly on the Linux kernel without any virtualization VM layer.  
-> 
-> The dramatic performance gains highlighted on [runkiri.com/benchmarks/](https://runkiri.com/benchmarks/) (such as 3–10× faster build/exec times and massive CPU/RAM savings) are observed when comparing Kiri against **Docker Desktop on macOS and Windows**. In desktop environments, Docker Desktop runs inside a heavy virtual machine with significant VirtioFS/gRPC-FUSE filesystem translation and socket virtualization overhead. Because GitHub-hosted runners cannot run interactive Docker Desktop GUI applications headlessly in CI, we cannot automate those desktop benchmarks here.
+> These measurements include Lando CLI and orchestration overhead. They are not direct Engine API timings and are not comparable to engine-only benchmark results. GitHub-hosted Linux runners also do not represent Docker Desktop performance on macOS or Windows.
 
 ### How to Benchmark on Your Own Machine
 
-Want to measure the real-world difference on your own setup (especially on macOS or Windows)? Run these quick tests:
+Want to measure the real-world difference on your own setup? Run these quick tests:
 
-1. **CLI Exec Overhead (20 iterations):**
+1. **CLI Exec Overhead:**
    \`\`\`bash
-   # Compare how fast Lando processes and runs CLI commands:
    time for i in {1..20}; do lando php -r "echo 'ok';"; done
    \`\`\`
 
@@ -121,12 +116,11 @@ Want to measure the real-world difference on your own setup (especially on macOS
    time lando restart -y
    \`\`\`
 
-3. **Bind Mount Filesystem I/O (File reading speed):**
+3. **Bind Mount Filesystem I/O:**
    \`\`\`bash
-   # Measure how fast PHP reads files mounted from your host filesystem:
    lando php -r '
      $start = microtime(true);
-     $files = glob("vendor/**/*.php"); // or any project directory with many files
+     $files = glob("vendor/**/*.php");
      $bytes = 0;
      foreach ($files as $f) { $bytes += strlen(file_get_contents($f)); }
      echo "Read " . count($files) . " files in " . round((microtime(true) - $start) * 1000) . " ms\\n";
@@ -150,7 +144,6 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 if (fs.existsSync(readmePath)) {
   let readme = fs.readFileSync(readmePath, 'utf8');
 
-  // Replace badges
   const badgeRegex = /<!-- BENCHMARK_BADGES:START -->[\s\S]*?<!-- BENCHMARK_BADGES:END -->/;
   if (badgeRegex.test(readme)) {
     readme = readme.replace(badgeRegex, badgesMarkdown);
@@ -161,18 +154,15 @@ if (fs.existsSync(readmePath)) {
     );
   }
 
-  // Replace table
   const tableRegex = /<!-- BENCHMARK_TABLE:START -->[\s\S]*?<!-- BENCHMARK_TABLE:END -->/;
   if (tableRegex.test(readme)) {
     readme = readme.replace(tableRegex, tableMarkdown);
+  } else if (readme.includes('## License')) {
+    readme = readme.replace('## License', `${tableMarkdown}\n\n---\n\n## License`);
   } else {
-    if (readme.includes('## License')) {
-      readme = readme.replace('## License', `${tableMarkdown}\n\n---\n\n## License`);
-    } else {
-      readme += `\n\n---\n\n${tableMarkdown}\n`;
-    }
+    readme += `\n\n---\n\n${tableMarkdown}\n`;
   }
 
   fs.writeFileSync(readmePath, readme, 'utf8');
-  console.log('Successfully updated README.md with benchmark results and shields!');
+  console.log('Successfully updated README.md with benchmark results and badges!');
 }
