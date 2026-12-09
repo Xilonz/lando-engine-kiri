@@ -208,7 +208,10 @@ jobs:
           echo "Latest Kiri version: $KIRI_VERSION"
           echo "KIRI_VERSION=$KIRI_VERSION" >> $GITHUB_ENV
           curl -fsSL "https://download.runkiri.com/kiri_${KIRI_VERSION}_amd64.deb" -o /tmp/kiri.deb
-          sudo dpkg -i /tmp/kiri.deb || sudo apt-get install -f -y
+          if ! sudo dpkg -i /tmp/kiri.deb; then
+            sudo apt-get update
+            sudo apt-get install -f -y
+          fi
 
       - name: Stop Docker & Start Kiri Daemon
         run: |
