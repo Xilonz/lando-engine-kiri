@@ -3,9 +3,9 @@
 [![Lando API 3](https://img.shields.io/badge/lando-v3.x-blue.svg)](https://lando.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 <!-- BENCHMARK_BADGES:START -->
-[![Cold Start](https://img.shields.io/badge/Cold%20Start-33.5%25%20slower-orange?style=flat-square)](#performance-benchmarks)
-[![Warm Restart](https://img.shields.io/badge/Warm%20Restart-46.7%25%20slower-orange?style=flat-square)](#performance-benchmarks)
-[![CLI Overhead](https://img.shields.io/badge/CLI%20Exec-4.6%25%20faster-brightgreen?style=flat-square)](#performance-benchmarks)
+[![Cold Start](https://img.shields.io/badge/Cold%20Start-5.6%25%20slower-orange?style=flat-square)](#performance-benchmarks)
+[![Warm Restart](https://img.shields.io/badge/Warm%20Restart-12.4%25%20slower-orange?style=flat-square)](#performance-benchmarks)
+[![CLI Overhead](https://img.shields.io/badge/CLI%20Exec-10.4%25%20faster-brightgreen?style=flat-square)](#performance-benchmarks)
 <!-- BENCHMARK_BADGES:END -->
 
 > **Make Lando run blazingly fast on the Kiri Engine.**
@@ -122,14 +122,14 @@ Example output:
 
 | Metric | Docker Engine | Kiri Engine | Difference |
 | :--- | :--- | :--- | :--- |
-| **Cold Start (10x avg `lando start` from scratch)** | 3.4s | 4.6s | **33.5% slower** |
-| **Warm Restart (10x avg `lando restart`)** | 2.6s | 3.8s | **46.7% slower** |
-| **CLI Exec Overhead (100x `lando php`)** | 54.7s (547ms/call) | 52.2s (522ms/call) | **4.6% faster** ⚡ |
-| **Bind Mount I/O (10x avg reading 1000 files)** | 13ms | 10ms | **23.1% faster** ⚡ |
-| **HTTP Latency (250 GET requests)** | 0.26s (1.1ms/req) | 0.28s (1.1ms/req) | **7.6% slower** |
-| **Teardown (10x avg `lando destroy`)** | 1.5s | 1.5s | **2.7% slower** |
+| **Cold Start (10x avg `lando start` from scratch)** | 3.5s | 3.7s | **5.6% slower** |
+| **Warm Restart (10x avg `lando restart`)** | 2.3s | 2.6s | **12.4% slower** |
+| **CLI Exec Overhead (100x `lando php`)** | 45.2s (452ms/call) | 40.5s (405ms/call) | **10.4% faster** ⚡ |
+| **Bind Mount I/O (10x avg reading 1000 files)** | 12ms | 13ms | **8.3% slower** |
+| **HTTP Latency (250 GET requests)** | 0.23s (0.9ms/req) | 0.20s (0.8ms/req) | **16.3% faster** ⚡ |
+| **Teardown (10x avg `lando destroy`)** | 1.5s | 1.2s | **19.1% faster** ⚡ |
 
-*Last benchmark run: 2026-11-23 (Kiri v0.2.2)*
+*Last benchmark run: 2026-12-09 (Kiri v0.3.2)*
 
 > [!NOTE]
 > **Linux CI vs. Desktop Environments (macOS & Windows):**  
